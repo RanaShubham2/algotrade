@@ -1,0 +1,15 @@
+{
+  "name": "QuantFlow AI",
+  "description": "AI-powered algorithmic trading platform for automated strategy building, backtesting, and execution.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "AI Strategy Generation",
+    "Real-time Market Data",
+    "Automated Trading",
+    "Backtesting Engine"
+  ]
+}

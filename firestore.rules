@@ -1,0 +1,105 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Users ---
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && isValidUser(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['settings', 'updatedAt'])
+      );
+
+      function isValidUser(data) {
+        return data.uid == request.auth.uid 
+            && data.email is string 
+            && (!('settings' in data) || data.settings is map)
+            && (!('createdAt' in data) || data.createdAt is string)
+            && (!('updatedAt' in data) || data.updatedAt is string);
+      }
+    }
+
+    // --- Strategies ---
+    match /strategies/{strategyId} {
+      allow list, get: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && isValidStrategy(incoming());
+      allow update: if (isSignedIn() && existing().userId == request.auth.uid) && isValidStrategy(incoming()) && (
+        incoming().userId == existing().userId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'logic', 'status', 'updatedAt'])
+      );
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+
+      function isValidStrategy(data) {
+        return data.userId == request.auth.uid
+            && data.name is string && data.name.size() <= 100
+            && data.logic is map;
+      }
+    }
+
+    // --- Trades ---
+    match /trades/{tradeId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isOwner(existing().userId);
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && isValidTrade(incoming());
+      allow update: if isOwner(existing().userId) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'exitPrice', 'closedAt', 'pnl'])
+      );
+
+      function isValidTrade(data) {
+        return data.userId == request.auth.uid
+            && data.symbol is string
+            && data.type in ['BUY', 'SELL']
+            && data.entryPrice is number;
+      }
+    }
+
+    // --- Signals ---
+    match /signals/{signalId} {
+      allow list, get: if isSignedIn();
+      allow create: if isSignedIn(); 
+    }
+
+    // --- Price Alerts ---
+    match /priceAlerts/{alertId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && isValidAlert(incoming());
+      allow update: if isSignedIn() && existing().userId == request.auth.uid && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'threshold', 'lastTriggeredAt'])
+      );
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+
+      function isValidAlert(data) {
+        return data.userId == request.auth.uid
+            && data.symbol is string
+            && data.condition in ['above', 'below']
+            && data.threshold is number;
+      }
+    }
+  }
+}
